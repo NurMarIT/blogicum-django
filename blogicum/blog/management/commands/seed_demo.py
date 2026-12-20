@@ -128,6 +128,9 @@ def create_posts(users):
     ]
     places = [Location.objects.create(name=city) for city in CITIES]
     now = timezone.now()
+    first, second = users[:2]
+    # В «Прогулках» у первого автора 12 записей из 16.
+    authors = [first] * 12 + [second] * 12 + [first, second] * 6
     for i, (title, text) in enumerate(NOTES):
         days = i + 1
         if i in (32, 33):
@@ -136,7 +139,7 @@ def create_posts(users):
             days = 0
         category = categories[0 if i < 16 else 1 if i < 24 else 2]
         post = Post.objects.create(
-            author=users[i % 2], title=title, text=text,
+            author=authors[i], title=title, text=text,
             pub_date=now - timedelta(days=days), is_published=i < 34,
             location=places[i % len(places)], category=category,
             image=landscape(i) if i % 4 < 2 else '',
@@ -154,6 +157,8 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        if not settings.DEMO_MODE:
+            raise CommandError('Для демобазы задайте BLOGICUM_DEMO=1.')
         passwords = settings.BASE_DIR.parent / '.demo-passwords.txt'
         if passwords.exists() and User.objects.filter(
             username__in=ACCOUNTS
