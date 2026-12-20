@@ -6,9 +6,11 @@ from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.tokens import default_token_generator
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import urlsafe_base64_encode
 
 from .forms import PostForm
 from .management.commands.seed_demo import landscape
@@ -157,6 +159,19 @@ class DefenseTests(TestCase):
             self.assertRedirects(response, reverse('password_reset_done'))
             message, = Path(folder).glob('*.log')
             self.assertIn('mail@example.org', message.read_text())
+            user = User.objects.get(username='mail')
+            token = default_token_generator.make_token(user)
+            uid = urlsafe_base64_encode(str(user.pk).encode())
+            confirm = reverse('password_reset_confirm', args=[uid, token])
+            response = self.client.get(confirm, follow=True)
+            self.assertTrue(response.context['validlink'])
+            new = secrets.token_urlsafe(16)
+            reset = response.redirect_chain[-1][0]
+            response = self.client.post(reset, {
+                'new_password1': new, 'new_password2': new,
+            })
+            self.assertRedirects(response, reverse('password_reset_complete'))
+            self.assertTrue(self.client.login(username='mail', password=new))
 
     def test_error_pages(self):
         response = Client(enforce_csrf_checks=True).post(reverse('login'))
@@ -174,3 +189,55 @@ class DefenseTests(TestCase):
         self.client.force_login(self.reader)
         for name in ('admin:blog_category_add', 'admin:blog_location_add'):
             self.assertEqual(self.client.get(reverse(name)).status_code, 302)
+
+    def test_hidden_category_and_future_post(self):
+        for hidden_category in (False, True):
+            self.category.is_published = not hidden_category
+            self.category.save()
+            days = -1 if hidden_category else 1
+            self.post.pub_date = timezone.now() + timedelta(days=days)
+            self.post.save()
+            add = reverse('blog:add_comment', args=[self.post.pk])
+            category = reverse(
+                'blog:category_posts', args=[self.category.slug],
+            )
+            for user in (None, self.reader, self.author):
+                self.client.logout()
+                if user:
+                    self.client.force_login(user)
+                owner = user == self.author
+                detail = self.client.get(self.detail)
+                self.assertEqual(detail.status_code, 200 if owner else 404)
+                self.assertEqual(
+                    len(self.client.get(self.profile).context['page_obj']),
+                    int(owner),
+                )
+                self.assertNotContains(
+                    self.client.get(reverse('blog:index')), self.post.title,
+                )
+                page = self.client.get(category)
+                expected = 404 if hidden_category else 200
+                self.assertEqual(page.status_code, expected)
+                if not hidden_category:
+                    self.assertNotContains(page, self.post.title)
+                if user == self.reader:
+                    response = self.client.post(add, {'text': 'Ответ'})
+                    self.assertEqual(response.status_code, 404)
+                    self.assertFalse(self.post.comments.exists())
+
+    def test_other_user_cannot_change_content(self):
+        note = self.post.comments.create(author=self.author, text='Ответ')
+        self.client.force_login(self.reader)
+        for action in ('edit', 'delete'):
+            for model, args in (
+                ('post', [self.post.pk]),
+                ('comment', [self.post.pk, note.pk]),
+            ):
+                url = reverse(f'blog:{action}_{model}', args=args)
+                self.assertRedirects(self.client.get(url), self.detail)
+                response = self.client.post(url, {'text': 'Подмена'})
+                self.assertRedirects(response, self.detail)
+        self.post.refresh_from_db()
+        note.refresh_from_db()
+        self.assertEqual(note.text, 'Ответ')
+        self.assertEqual(self.post.text, 'Текст')
