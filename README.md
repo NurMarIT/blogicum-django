@@ -21,12 +21,25 @@ python3.12 -m venv venv
 source venv/bin/activate
 python -m pip install -r requirements.txt
 python blogicum/manage.py migrate
-python blogicum/manage.py seed_demo
 python blogicum/manage.py runserver
 ```
 
 В Windows для первых двух шагов используйте `py -3.12 -m venv venv` и `venv\Scripts\activate`.
-Для чистого проекта пропустите `seed_demo`, создайте администратора через `python blogicum/manage.py createsuperuser` и добавьте категорию через админку. Команда `seed_demo` рассчитана на пустую базу. Повторный запуск оставляет записи и пароли на месте. После ручной смены пароля файл с исходными паролями не обновляется.
+Для чистого проекта создайте администратора через `python blogicum/manage.py createsuperuser` и добавьте категорию через админку. Обычный запуск работает с `blogicum/db.sqlite3`.
+
+### Отдельная демонстрационная база
+
+Для показа используйте Start.command или следующие команды в активированном окружении macOS/Linux.
+
+```bash
+export BLOGICUM_DEMO=1
+python blogicum/manage.py migrate
+python blogicum/manage.py seed_demo
+python blogicum/manage.py runserver
+```
+
+Переменная действует в текущем терминале. Выполните `unset BLOGICUM_DEMO` перед обычным запуском и тестами.
+В демонстрационном режиме используются `blogicum/demo.sqlite3`, `blogicum/media/demo/` и `blogicum/sent_emails/demo/`. У lena.photo 12 открытых постов в категории «Прогулки». Команда `seed_demo` рассчитана на пустую демобазу. Повторный запуск оставляет записи и пароли на месте. После ручной смены пароля файл с исходными паролями не обновляется.
 
 ## Локальные настройки
 
@@ -51,3 +64,12 @@ python blogicum/manage.py migrate --check
 ```
 
 Первая команда запускает оригинальный набор Практикума из `tests/`. Вторая проверяет дополнительные сценарии из `blogicum/blog/test_defense.py`, включая границу времени публикации, права на изображения и страницы ошибок.
+
+
+## Восстановление исходных ресурсов
+
+Стили и значки уже входят в проект. Если часть ресурсов потеряна, выполните
+`python restore_assets.py ~/Downloads/django-sprint4-main.zip` в корне проекта.
+Скрипт копирует только недостающие файлы из каталога статики заготовки в
+`blogicum/assets/`. При отличии существующего файла он останавливается
+без перезаписи этого файла. Исходная лицензия сохранена в LICENSE.

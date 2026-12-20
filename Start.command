@@ -25,6 +25,11 @@ if [[ ! -s .local-key ]]; then
 fi
 export DJANGO_SECRET_KEY="$(<.local-key)"
 export DJANGO_DEBUG=0
+export BLOGICUM_DEMO=1
+if [[ ! -s blogicum/demo.sqlite3 && -s .demo-passwords.txt ]]; then
+    echo "Демобаза отсутствует. Сохраните прежний файл паролей под другим именем."
+    exit 1
+fi
 python blogicum/manage.py migrate --noinput
 if [[ ! -s .demo-passwords.txt ]]; then
     python blogicum/manage.py seed_demo
