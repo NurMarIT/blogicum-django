@@ -52,10 +52,11 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'blogicum.wsgi.application'
 
+DEMO_MODE = os.environ.get('BLOGICUM_DEMO') == '1'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': BASE_DIR / ('demo.sqlite3' if DEMO_MODE else 'db.sqlite3'),
     }
 }
 
@@ -89,9 +90,13 @@ BOOTSTRAP5 = {'css_url': STATIC_URL + 'css/bootstrap.min.css'}
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MEDIA_ROOT = BASE_DIR / 'media'
+if DEMO_MODE:
+    MEDIA_ROOT = MEDIA_ROOT / 'demo'
 MEDIA_URL = '/media/'
 EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
 EMAIL_FILE_PATH = BASE_DIR / 'sent_emails'
+if DEMO_MODE:
+    EMAIL_FILE_PATH = EMAIL_FILE_PATH / 'demo'
 CSRF_FAILURE_VIEW = 'pages.views.csrf_failure'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'blog:index'
